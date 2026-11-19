@@ -4,7 +4,8 @@ import {
   getPo,
   updatePo,
 } from "../../Controlers/Manunuzi/manunuziHold.js";
-import { verifyUser } from "../../Middleware/verifyToken.js";
+import { verifyUser,checkPermission  } from "../../Middleware/verifyToken.js";
+import { PERMISSIONS } from "../../Constants/permissions.js";
 import {
   createExpense,
   getExpenses,
@@ -21,6 +22,6 @@ router.get("/getPo", getPo);
 //MATUMIZI
 router.post("/matumizi", verifyUser, createExpense);
 router.get("/matumiziYote", getExpenses);
-router.put("/updateMatumizi/:id", verifyUser, updateExpense);
+router.put("/updateMatumizi/:id", verifyUser, checkPermission(PERMISSIONS.EDIT_EXPENSES), updateExpense);
 
 export default router;

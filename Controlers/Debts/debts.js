@@ -107,12 +107,3 @@ export const updateDebtStatus = async (req, res) => {
   }
 };
 
-// Delete Dept
-export const deleteDebt = async (req, res) => {
-  try {
-    await Debt.findByIdAndDelete(req.params.id);
-    res.json({ message: "Deleted successfully" });
-  } catch (err) {
-    res.status(500).json({ message: "Server error" });
-  }
-};

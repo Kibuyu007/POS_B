@@ -1,9 +1,8 @@
 import express from "express";
 import { addNewGrn, billedItemsNonPo, billNonPoReport, completedNonPo, makePartialPayment, updateNonBill } from "../../Controlers/Manunuzi/newGrn.js";
 import { addPoGrn, allGrnsPo, biilledItems, billedReport, billOtherDetails, getGrnPo, outstandingGrn, updateBill, updateOutstand } from "../../Controlers/Manunuzi/poGrn.js";
-import { verifyUser } from "../../Middleware/verifyToken.js";
-
-
+import { verifyUser,checkPermission  } from "../../Middleware/verifyToken.js";
+import { PERMISSIONS } from "../../Constants/permissions.js";
 
 const router = express.Router();
 
@@ -24,7 +23,7 @@ router.get("/unpaidNonPo", billedItemsNonPo);
 router.get("/nonPo",completedNonPo);
 router.put("/updateNonPoBill",verifyUser, updateNonBill);
 router.get("/nonPoBillReport",billNonPoReport);
-router.post("/payNonPoBills",verifyUser, makePartialPayment);
+router.post("/payNonPoBills",verifyUser , checkPermission(PERMISSIONS.PAY_BILLED_GRN), makePartialPayment);
 
 
 

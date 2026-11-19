@@ -1,22 +1,28 @@
 import mongoose from "mongoose";
 
-const userSchema = mongoose.Schema(
+const userSchema = new mongoose.Schema(
   {
     firstName: {
       type: String,
       required: true,
+      trim: true,
     },
     secondName: {
       type: String,
-      required: true, // Optional field
+      required: true,
+      trim: true,
     },
     lastName: {
       type: String,
       required: true,
+      trim: true,
     },
     userName: {
       type: String,
       required: true,
+      unique: true,
+      trim: true,
+      lowercase: true,
     },
     dateOfBirth: {
       type: Date,
@@ -25,24 +31,29 @@ const userSchema = mongoose.Schema(
     gender: {
       type: String,
       required: true,
-      enum: ["Male", "Female", "Other"], // Optional: Restrict values
+      enum: ["Male", "Female", "Other"],
     },
     contacts: {
       type: String,
       required: true,
+      trim: true,
     },
     address: {
       type: String,
       required: true,
+      trim: true,
     },
     title: {
       type: String,
       required: true,
+      trim: true,
     },
     email: {
       type: String,
       required: true,
       unique: true,
+      lowercase: true,
+      trim: true,
       validate: {
         validator: function (v) {
           return /\S+@\S+\.\S+/.test(v);
@@ -53,41 +64,45 @@ const userSchema = mongoose.Schema(
     password: {
       type: String,
       required: true,
+      select: false, // Don't return password by default
     },
-
     photo: {
-        type: String,
+      type: String,
+      default: null,
     },
-    
-    roles: {
-      canAddItems: { type: Boolean, default: true },
-      canEditItems: { type: Boolean, default: true },
 
-      canAddCategory: { type: Boolean, default: true },
-      canEditCategory : { type: Boolean, default: true },
-
-      canMakeTransaction:{type: Boolean, default: true},
-      canPayBillTransaction:{type: Boolean, default: false},
-
-      canApproveNewGrn:{type: Boolean, default: true},
-      canPayBilledGrn:{type: Boolean, default: false},
-
-      canChangeDebtStatus:{type: Boolean, default: true},
-      canPayDebt:{type: Boolean, default: true},
-
-      canEditExpenses:{type: Boolean, default: true},
-
-      canAccessSettings: { type: Boolean, default: true },
-      canAccessUserManagement: {type: Boolean, default: false},
-      canAccessCustomerManagement: {type: Boolean, default: true},
-      canAccessSupplierManagement: {type: Boolean, default: true},
-
-      canSeeReports: { type: Boolean, default: true },
-      canAccessMadeniReport: {type: Boolean, defaul: false},
+    // ========== NEW ROLE SYSTEM ==========
+    role: {
+      type: String,
+      required: true,
+      enum: ["Admin", "Manager", "Cashier", "Accountant"],
+      default: "Cashier",
     },
-    status: { type: String, enum: ["Active", "Inactive"], default: "Active" },
+
+    // Final effective permissions (can be customized per user)
+    permissions: {
+      type: [String],
+      default: [],
+    },
+    // ====================================
+
+    status: {
+      type: String,
+      enum: ["Active", "Inactive"],
+      default: "Active",
+    },
+
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Users",
+    },
   },
   { timestamps: true }
 );
+
+// Optional: helpful method
+userSchema.methods.hasPermission = function (permission) {
+  return this.permissions?.includes(permission);
+};
 
 export default mongoose.model("Users", userSchema);

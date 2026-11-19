@@ -10,26 +10,63 @@ import {
   searchItem,
   searchItemsInPos,
 } from "../../Controlers/Items/items.js";
-import { verifyUser } from "../../Middleware/verifyToken.js";
+import { verifyUser, checkPermission } from "../../Middleware/verifyToken.js";
 import { getStockLedger } from "../../Controlers/Items/ledger.js";
+import { PERMISSIONS } from "../../Constants/permissions.js";
 
 const router = express.Router();
 
-router.post("/addItem", verifyUser, addNewItem);
-router.put("/editItem/:id", verifyUser, editItem);
-router.get("/getAllItems", getAllItems);
+// ─────────────────────────────────────────────────────────────
+// WRITE ROUTES
+// Require specific item-management permissions
+// ─────────────────────────────────────────────────────────────
+
+router.post(
+  "/addItem",
+  verifyUser,
+  checkPermission(PERMISSIONS.ADD_ITEMS),
+  addNewItem
+);
+
+router.put(
+  "/editItem/:id",
+  verifyUser,
+  checkPermission(PERMISSIONS.EDIT_ITEMS),
+  editItem
+);
+
+router.post(
+  "/adjust-stock/:id",
+  verifyUser,
+  checkPermission(PERMISSIONS.EDIT_ITEMS),
+  adjustStock
+);
+
+// ─────────────────────────────────────────────────────────────
+// READ ROUTES
+// ─────────────────────────────────────────────────────────────
+
+router.get("/getAllItems",getAllItems);
 router.get("/search", searchItem);
 router.get("/searchInPos", searchItemsInPos);
 router.get("/allItemsRaw", getAllItemsRaw);
 router.get("/itemsWithCategories", getCountsByCategory);
 
-// Ledger routes
+// ─────────────────────────────────────────────────────────────
+// STOCK LEDGER — reports-level data (cost, movement history)
+// ─────────────────────────────────────────────────────────────
 
-// Route for the main table
-router.get("/stock-ledger/:itemId", getStockLedger);
+router.get(
+  "/stock-ledger/:itemId",
+  verifyUser,
+  checkPermission(PERMISSIONS.SEE_REPORTS),
+  getStockLedger
+);
 
-//GET ALL ITEMS FOR PUBLIC
+// ─────────────────────────────────────────────────────────────
+// PUBLIC — no auth by design (customer-facing catalog)
+// ─────────────────────────────────────────────────────────────
+
 router.get("/public/items", getItemsPublic);
-router.post("/adjust-stock/:id", verifyUser, adjustStock);
 
 export default router;

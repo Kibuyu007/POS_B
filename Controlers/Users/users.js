@@ -1,12 +1,17 @@
 import users from "../../Models/Users/users.js";
 import logs from "../../Models/Users/logs.js";
 import bcrypt from "bcrypt";
+import { ROLES, ALL_PERMISSIONS } from "../../Constants/permissions.js";
+
+const PROTECTED_USER_ID = "67dac1d71e4020e195b0b590";
 
 export const updateUser = async (req, res) => {
   const id = req.params.id;
+  const requesterRole = req.user?.role;
+  const requesterId = req.userId;
+  const isAdmin = requesterRole === "Admin";
 
-  //Prevent editing of the protected user
-  const PROTECTED_USER_ID = "67dac1d71e4020e195b0b590";
+  // Prevent editing of the protected user
   if (id === PROTECTED_USER_ID) {
     return res.status(403).json({ error: "This user cannot be edited." });
   }
@@ -17,9 +22,9 @@ export const updateUser = async (req, res) => {
       return res.status(404).json({ error: "User not found." });
     }
 
-    const updates = {};
+    const updates = { lastModifiedBy: requesterId };
 
-    // Basic text fields
+    // ========== Basic text fields ==========
     const fields = [
       "firstName",
       "secondName",
@@ -30,70 +35,118 @@ export const updateUser = async (req, res) => {
       "contacts",
       "address",
       "title",
-      "email",
     ];
 
     fields.forEach((field) => {
-      if (req.body[field] !== undefined) {
-        updates[field] = req.body[field];
-      }
+      if (req.body[field] !== undefined) updates[field] = req.body[field];
     });
 
-    // Handle password
+    // ========== Email (normalize + duplicate check) ==========
+    if (req.body.email !== undefined) {
+      const email = String(req.body.email).toLowerCase().trim();
+      if (email !== existingUser.email) {
+        const emailTaken = await users.findOne({ email, _id: { $ne: id } });
+        if (emailTaken) {
+          return res.status(400).json({ error: "Email already in use." });
+        }
+      }
+      updates.email = email;
+    }
+
+    // ========== Username (duplicate check) ==========
+    if (req.body.userName !== undefined) {
+      const userName = String(req.body.userName).trim().toLowerCase();
+      if (userName !== existingUser.userName) {
+        const nameTaken = await users.findOne({ userName, _id: { $ne: id } });
+        if (nameTaken) {
+          return res.status(400).json({ error: "Username already in use." });
+        }
+      }
+      updates.userName = userName;
+    }
+
+    // ========== Password ==========
     if (req.body.password) {
-      if (req.body.password.length < 4) {
+      if (String(req.body.password).length < 6) {
         return res
           .status(400)
-          .json({ error: "Password must be at least 4 characters long." });
+          .json({ error: "Password must be at least 6 characters long." });
       }
-      updates.password = await bcrypt.hash(req.body.password, 10);
+      updates.password = await bcrypt.hash(String(req.body.password), 12);
     }
 
-    // Handle photo
-    updates.photo = req.file ? req.file.filename : existingUser.photo;
-
-    // Handle roles (parse JSON from string if needed)
-    let rolesData = {};
-    try {
-      rolesData =
-        typeof req.body.roles === "string"
-          ? JSON.parse(req.body.roles)
-          : req.body.roles || {};
-    } catch (err) {
-      return res.status(400).json({ error: "Invalid roles format." });
+    // ========== Photo (only overwrite if a new file was uploaded) ==========
+    // Note: multer field name is "photo" in the EditUser form
+    if (req.file) {
+      updates.photo = req.file.filename;
     }
 
-    const toBool = (v) => v === true || v === "true";
+    // ========== Status (Admin only, cannot deactivate yourself) ==========
+    if (req.body.status !== undefined) {
+      if (!["Active", "Inactive"].includes(req.body.status)) {
+        return res.status(400).json({ error: "Invalid status." });
+      }
+      if (!isAdmin) {
+        return res
+          .status(403)
+          .json({ error: "Only Admins can change user status." });
+      }
+      if (id === String(requesterId) && req.body.status === "Inactive") {
+        return res
+          .status(400)
+          .json({ error: "You cannot deactivate your own account." });
+      }
+      updates.status = req.body.status;
+    }
 
-    updates.roles = {
-      canAddItems: toBool(rolesData.canAddItems),
-      canEditItems: toBool(rolesData.canEditItems),
-      canAddCategory: toBool(rolesData.canAddCategory),
-      canEditCategory: toBool(rolesData.canEditCategory),
+    // ========== Role & Permissions (Admin only) ==========
+    if (req.body.role !== undefined || req.body.permissions !== undefined) {
+      if (!isAdmin) {
+        return res
+          .status(403)
+          .json({ error: "Only Admins can change roles or permissions." });
+      }
+      if (id === String(requesterId)) {
+        return res
+          .status(400)
+          .json({ error: "You cannot change your own role or permissions." });
+      }
 
-      canMakeTransaction: toBool(rolesData.canMakeTransaction),
-      canPayBillTransaction: toBool(rolesData.canPayBillTransaction),
+      const role = req.body.role ?? existingUser.role;
+      if (!ROLES[role]) {
+        return res.status(400).json({ error: "Invalid role." });
+      }
 
-      canApproveNewGrn: toBool(rolesData.canApproveNewGrn),
-      canPayBilledGrn: toBool(rolesData.canPayBilledGrn),
+      // Start from the role's default permissions
+      let finalPermissions = [...ROLES[role].permissions];
 
-      canChangeDebtStatus: toBool(rolesData.canChangeDebtStatus),
-      canPayDebt: toBool(rolesData.canPayDebt),
+      // 🔑 Parse incoming permissions — multipart sends it as a JSON STRING
+      let incomingPermissions;
+      if (typeof req.body.permissions === "string") {
+        try {
+          incomingPermissions = JSON.parse(req.body.permissions);
+        } catch {
+          return res
+            .status(400)
+            .json({ error: "Invalid permissions format." });
+        }
+      } else if (Array.isArray(req.body.permissions)) {
+        incomingPermissions = req.body.permissions;
+      }
 
-      canEditExpenses: toBool(rolesData.canEditExpenses),
-      
-      canAccessSettings: toBool(rolesData.canAccessSettings),
-      canAccessCustomerManagement: toBool(rolesData.canAccessCustomerManagement),
-      canAccessSupplierManagement: toBool(rolesData.canAccessSupplierManagement),
-      canAccessUserManagement: toBool(rolesData.canAccessUserManagement),
+      // If a list was provided (even an empty array) → use it as the final set.
+      // Empty array [] → no custom permissions.
+      if (Array.isArray(incomingPermissions)) {
+        finalPermissions = incomingPermissions.filter((p) =>
+          ALL_PERMISSIONS.includes(p)
+        );
+      }
 
-      canSeeReports: toBool(rolesData.canSeeReports),
-      canAccessMadeniReport: toBool(rolesData.canAccessMadeniReport),
+      updates.role = role;
+      updates.permissions = finalPermissions;
+    }
 
-    };
-
-    updates.status = "Active";
-
+    // ========== Apply update ==========
     const updatedUser = await users.findByIdAndUpdate(
       id,
       { $set: updates },
@@ -104,16 +157,20 @@ export const updateUser = async (req, res) => {
       return res.status(400).json({ error: "Failed to update user." });
     }
 
-    const { password, ...userData } = updatedUser._doc;
+    const userObj = updatedUser.toObject();
+    delete userObj.password;
 
-    // Log update
+    // ========== Log update ==========
     await logs.create({
       userId: id,
       action: "User Updated Profile",
-      details: `User ${userData.firstName} ${userData.lastName} updated profile.`,
+      details: `User ${userObj.firstName} ${userObj.lastName} updated by ${
+        requesterRole || "unknown"
+      }.`,
+      performedBy: requesterId,
     });
 
-    res.status(200).json(userData);
+    res.status(200).json(userObj);
   } catch (error) {
     console.error("Error updating user:", error);
     res.status(500).json({ error: "Internal server error." });
@@ -136,7 +193,7 @@ export const deleteUser = async (req, res) => {
         .json("You are not authorized to delete this user.");
     }
 
-    await Users.findByIdAndDelete(id);
+    await users.findByIdAndDelete(id);
     return res.status(200).json("User deleted.");
   } catch (error) {
     return res.status(500).json({ error: "An error occurred." });
