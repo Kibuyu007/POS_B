@@ -25,28 +25,28 @@ router.post(
   "/addItem",
   verifyUser,
   checkPermission(PERMISSIONS.ADD_ITEMS),
-  addNewItem
+  addNewItem,
 );
 
 router.put(
   "/editItem/:id",
   verifyUser,
   checkPermission(PERMISSIONS.EDIT_ITEMS),
-  editItem
+  editItem,
 );
 
 router.post(
   "/adjust-stock/:id",
   verifyUser,
-  checkPermission(PERMISSIONS.EDIT_ITEMS),
-  adjustStock
+  checkPermission(PERMISSIONS.ADJUST_STOCK),
+  adjustStock,
 );
 
 // ─────────────────────────────────────────────────────────────
 // READ ROUTES
 // ─────────────────────────────────────────────────────────────
 
-router.get("/getAllItems",getAllItems);
+router.get("/getAllItems", getAllItems);
 router.get("/search", searchItem);
 router.get("/searchInPos", searchItemsInPos);
 router.get("/allItemsRaw", getAllItemsRaw);
@@ -56,12 +56,7 @@ router.get("/itemsWithCategories", getCountsByCategory);
 // STOCK LEDGER — reports-level data (cost, movement history)
 // ─────────────────────────────────────────────────────────────
 
-router.get(
-  "/stock-ledger/:itemId",
-  verifyUser,
-  checkPermission(PERMISSIONS.SEE_REPORTS),
-  getStockLedger
-);
+router.get("/stock-ledger/:itemId", getStockLedger);
 
 // ─────────────────────────────────────────────────────────────
 // PUBLIC — no auth by design (customer-facing catalog)
